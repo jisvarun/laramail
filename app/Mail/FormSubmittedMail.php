@@ -14,12 +14,20 @@ class FormSubmittedMail extends Mailable
 {
     use Queueable, SerializesModels;
 
+    public $user;
+
     /**
      * Create a new message instance.
      */
-    public function __construct()
+    public function __construct($user)
     {
-        //
+        $this->user = $user;
+    }
+
+    public function build()
+    {
+        return $this->subject('Form Submitted Successfully')
+            ->view('emails.form-submitted');
     }
 
     /**
@@ -28,7 +36,7 @@ class FormSubmittedMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Form Submitted Mail',
+            subject: 'Form Submitted Successfully',
         );
     }
 
@@ -38,7 +46,10 @@ class FormSubmittedMail extends Mailable
     public function content(): Content
     {
         return new Content(
-            view: 'view.name',
+            view: 'emails.form-submitted',
+            with: [
+                'user' => $this->user,
+            ],
         );
     }
 

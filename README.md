@@ -1,59 +1,443 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Laravel Email Setup with Gmail SMTP & Queue Worker
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+This guide explains how to configure Gmail SMTP, send emails using Laravel Queues, and configure Queue Workers for both VPS and Shared Hosting.
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+# Prerequisites
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- PHP 8.2+
+- Laravel 10/11/12
+- Composer
+- Gmail Account
+- Google App Password
+- Queue Driver (Database)
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+---
 
-## Learning Laravel
+# Step 1: Configure Gmail SMTP
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+Update your `.env` file.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+```env
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=yourgmail@gmail.com
+MAIL_PASSWORD=your_app_password
+MAIL_ENCRYPTION=tls
+MAIL_FROM_ADDRESS=yourgmail@gmail.com
+MAIL_FROM_NAME="${APP_NAME}"
+```
 
-## Laravel Sponsors
+> **Important**
+>
+> Do not use your Gmail account password.
+>
+> Use a Google App Password.
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+---
 
-### Premium Partners
+# Step 2: Create Mail Class
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+```bash
+php artisan make:mail FormSubmittedMail
+```
 
-## Contributing
+Example:
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```php
+use Illuminate\Mail\Mailables\Content;
+use Illuminate\Mail\Mailables\Envelope;
 
-## Code of Conduct
+public function envelope(): Envelope
+{
+    return new Envelope(
+        subject: 'Form Submitted Successfully',
+    );
+}
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+public function content(): Content
+{
+    return new Content(
+        view: 'emails.form-submitted',
+        with: [
+            'user' => $this->user,
+        ],
+    );
+}
+```
 
-## Security Vulnerabilities
+---
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+# Step 3: Create Email View
 
-## License
+Create
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```
+resources/views/emails/form-submitted.blade.php
+```
+
+Example:
+
+```blade
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Form Submitted Successfully</title>
+</head>
+<body>
+
+<h2>Hello {{ $user->name }},</h2>
+
+<p>Thank you for submitting your form.</p>
+
+<p>We have received your details successfully.</p>
+
+</body>
+</html>
+```
+
+---
+
+# Step 4: Configure Queue
+
+Set the queue driver.
+
+```env
+QUEUE_CONNECTION=database
+```
+
+Create queue table.
+
+```bash
+php artisan queue:table
+```
+
+Run migration.
+
+```bash
+php artisan migrate
+```
+
+---
+
+# Step 5: Send Email
+
+Instead of sending directly
+
+```php
+Mail::to($user->email)->send(new FormSubmittedMail($user));
+```
+
+Use queue
+
+```php
+Mail::to($user->email)->queue(new FormSubmittedMail($user));
+```
+
+or
+
+```php
+Mail::to($user->email)->later(
+    now()->addSeconds(5),
+    new FormSubmittedMail($user)
+);
+```
+
+---
+
+# Step 6: Local Development
+
+Start queue worker.
+
+```bash
+php artisan queue:work
+```
+
+---
+
+# Production Setup
+
+## Option 1: VPS (Recommended)
+
+### Install Supervisor
+
+Ubuntu
+
+```bash
+sudo apt update
+sudo apt install supervisor
+```
+
+Create configuration.
+
+```bash
+sudo nano /etc/supervisor/conf.d/laravel-worker.conf
+```
+
+Paste
+
+```ini
+[program:laravel-worker]
+
+process_name=%(program_name)s_%(process_num)02d
+
+command=php /var/www/project/artisan queue:work --sleep=3 --tries=3 --timeout=90
+
+autostart=true
+
+autorestart=true
+
+stopasgroup=true
+
+killasgroup=true
+
+user=www-data
+
+numprocs=1
+
+redirect_stderr=true
+
+stdout_logfile=/var/www/project/storage/logs/worker.log
+
+stopwaitsecs=3600
+```
+
+Reload Supervisor.
+
+```bash
+sudo supervisorctl reread
+```
+
+```bash
+sudo supervisorctl update
+```
+
+```bash
+sudo supervisorctl start laravel-worker:*
+```
+
+Check status.
+
+```bash
+sudo supervisorctl status
+```
+
+Restart workers after deployment.
+
+```bash
+php artisan queue:restart
+```
+
+---
+
+## Laravel Scheduler (Cron)
+
+Laravel Scheduler should run every minute.
+
+Edit crontab.
+
+```bash
+crontab -e
+```
+
+Add
+
+```cron
+* * * * * cd /var/www/project && php artisan schedule:run >> /dev/null 2>&1
+```
+
+---
+
+# Shared Hosting (cPanel)
+
+If Supervisor is unavailable, create a Cron Job.
+
+```cron
+* * * * * cd /home/username/public_html/project && php artisan queue:work --stop-when-empty >> /dev/null 2>&1
+```
+
+Alternatively, use the scheduler.
+
+```cron
+* * * * * cd /home/username/public_html/project && php artisan schedule:run >> /dev/null 2>&1
+```
+
+---
+
+# Queue Commands
+
+Run worker
+
+```bash
+php artisan queue:work
+```
+
+Listen for jobs
+
+```bash
+php artisan queue:listen
+```
+
+Restart workers
+
+```bash
+php artisan queue:restart
+```
+
+Retry failed jobs
+
+```bash
+php artisan queue:retry all
+```
+
+View failed jobs
+
+```bash
+php artisan queue:failed
+```
+
+Clear failed jobs
+
+```bash
+php artisan queue:flush
+```
+
+---
+
+# Useful Artisan Commands
+
+Clear cache
+
+```bash
+php artisan optimize:clear
+```
+
+Clear config
+
+```bash
+php artisan config:clear
+```
+
+Cache config
+
+```bash
+php artisan config:cache
+```
+
+Cache routes
+
+```bash
+php artisan route:cache
+```
+
+Cache views
+
+```bash
+php artisan view:cache
+```
+
+---
+
+# Best Practices
+
+- Use Queue instead of `send()` for emails.
+- Use Supervisor on VPS.
+- Use Cron only for `schedule:run`.
+- Restart queue workers after every deployment using:
+
+```bash
+php artisan queue:restart
+```
+
+- Never expose your Gmail password.
+- Always use a Google App Password.
+- Store mail credentials only in the `.env` file.
+- Monitor `storage/logs/laravel.log` for errors.
+
+---
+
+# Production Architecture
+
+```
+User
+   │
+   ▼
+Submit Form
+   │
+   ▼
+Controller
+   │
+   ▼
+Queue Job (Database)
+   │
+   ▼
+Queue Worker (Supervisor)
+   │
+   ▼
+Laravel Mail
+   │
+   ▼
+Gmail SMTP
+   │
+   ▼
+Recipient Email
+```
+
+---
+
+# Troubleshooting
+
+### Email not sending
+
+- Check `.env` mail configuration.
+- Verify Google App Password.
+- Run:
+
+```bash
+php artisan config:clear
+php artisan cache:clear
+```
+
+---
+
+### Queue not processing
+
+Run
+
+```bash
+php artisan queue:work
+```
+
+Check Supervisor status
+
+```bash
+sudo supervisorctl status
+```
+
+---
+
+### Failed Jobs
+
+View failed jobs
+
+```bash
+php artisan queue:failed
+```
+
+Retry
+
+```bash
+php artisan queue:retry all
+```
+
+---
+
+# References
+
+- Laravel Mail
+- Laravel Queues
+- Laravel Scheduler
+- Supervisor Documentation
+- Google App Password Documentation
